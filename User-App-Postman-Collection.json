@@ -1,0 +1,177 @@
+{
+	"info": {
+		"_postman_id": "user-app-collection-001",
+		"name": "User App - Authentication API",
+		"description": "Postman collection for testing the User App Spring Boot authentication endpoints.\n\nWorkflow:\n1. Register a new user via /auth/register\n2. Login with credentials via /auth/login to receive a JWT\n3. Use the JWT token in the Authorization header to access protected endpoints like /users/getprofile\n\nNote: After a successful login, copy the token from the response and paste it into the 'token' variable in the collection variables, or manually set the Authorization header.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8080",
+			"type": "string"
+		},
+		{
+			"key": "token",
+			"value": "",
+			"type": "string"
+		}
+	],
+	"item": [
+		{
+			"name": "Auth",
+			"description": "Public authentication endpoints (no token required).",
+			"item": [
+				{
+					"name": "Register User",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"name\": \"John Doe\",\n    \"email\": \"john@example.com\",\n    \"password\": \"password123\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/auth/register",
+							"host": ["{{base_url}}"],
+							"path": ["auth", "register"]
+						},
+						"description": "Registers a new user. Sends name, email, and password. The password is hashed (BCrypt) before being stored. Default role is ROLE_USER.\n\nExpected Responses:\n- 200: \"User registered successfully\"\n- 200: \"User with email ... already exists\" (if duplicate email)"
+					},
+					"response": [
+						{
+							"name": "Successful Registration",
+							"status": "OK",
+							"code": 200,
+							"body": "User registered successfully"
+						},
+						{
+							"name": "Duplicate Email",
+							"status": "OK",
+							"code": 200,
+							"body": "User with email john@example.com already exists"
+						}
+					]
+				},
+				{
+					"name": "Login User",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"// Automatically save the token to collection variable after login",
+									"var jsonData = pm.response.json();",
+									"if (jsonData.token) {",
+									"    pm.collectionVariables.set('token', jsonData.token);",
+									"    console.log('Token saved to collection variable.');",
+									"}"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"email\": \"john@example.com\",\n    \"password\": \"password123\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/auth/login",
+							"host": ["{{base_url}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "Authenticates a user with email and password. Returns a JWT token on success.\n\nThe included test script automatically saves the returned token into the collection variable '{{token}}' so subsequent requests can use it.\n\nExpected Responses:\n- 200: { \"token\": \"eyJhbGci...\" }\n- 403: Forbidden (bad credentials)"
+					},
+					"response": [
+						{
+							"name": "Successful Login",
+							"status": "OK",
+							"code": 200,
+							"body": "{\n    \"token\": \"eyJhbGciOiJIUzUxMiJ9...\"\n}"
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "User (Protected)",
+			"description": "Protected endpoints that require a valid JWT Bearer token in the Authorization header.",
+			"item": [
+				{
+					"name": "Get User Profile",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}",
+								"description": "JWT token obtained from /auth/login"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/users/getprofile?email=john@example.com",
+							"host": ["{{base_url}}"],
+							"path": ["users", "getprofile"],
+							"query": [
+								{
+									"key": "email",
+									"value": "john@example.com",
+									"description": "Email of the user whose profile to fetch"
+								}
+							]
+						},
+						"description": "Fetches a user's profile by email. Requires a valid JWT token with ROLE_USER authority.\n\nExpected Responses:\n- 200: User profile JSON object\n- 403: Forbidden (missing/invalid token or wrong role)\n- 500: User not found"
+					},
+					"response": [
+						{
+							"name": "Successful Profile Fetch",
+							"status": "OK",
+							"code": 200,
+							"body": "{\n    \"userId\": 1,\n    \"name\": \"John Doe\",\n    \"email\": \"john@example.com\",\n    \"password\": \"$2a$10$...\",\n    \"role\": \"ROLE_USER\"\n}"
+						}
+					]
+				},
+				{
+					"name": "Get Profile - No Token (Expect 403)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/users/getprofile?email=john@example.com",
+							"host": ["{{base_url}}"],
+							"path": ["users", "getprofile"],
+							"query": [
+								{
+									"key": "email",
+									"value": "john@example.com"
+								}
+							]
+						},
+						"description": "Negative test: Attempts to access the protected endpoint WITHOUT a JWT token. Should return 403 Forbidden."
+					},
+					"response": [
+						{
+							"name": "Forbidden",
+							"status": "Forbidden",
+							"code": 403,
+							"body": ""
+						}
+					]
+				}
+			]
+		}
+	]
+}
